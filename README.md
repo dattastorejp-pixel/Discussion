@@ -13,6 +13,7 @@ The goal is not an AI that merely talks about operating a phone. The goal is a s
 3. [Experiment plan](EXPERIMENT_PLAN.md) — controlled tests that turn assumptions into evidence.
 4. [AI Studio handoff](AI_STUDIO_HANDOFF.md) — independent review tasks and questions.
 5. [Decision log](DECISIONS.md) — decisions, evidence, and unresolved questions.
+6. [Granblue Automation case study](REFERENCES/GRANBLUE_AUTOMATION_CASE_STUDY.md) — external Python + Android example using screenshots, OpenCV, OCR, and AccessibilityService.
 
 ## Working rules
 
@@ -27,4 +28,4 @@ The goal is not an AI that merely talks about operating a phone. The goal is a s
 
 ## Current status
 
-**Research phase.** This repository contains an initial project brief and technical investigation plan. No Android implementation or device-side test has been performed as part of this initial setup.
+**Research phase.** This repository contains research, design proposals, and external reference material. No Android implementation or device-side test has been performed as part of this investigation.
