@@ -1,58 +1,90 @@
-# Grok Handoff — Final Sign-Off Round Before Device Testing
+# Grok Handoff — Deep-Dive on Real `OpenUltron` Pilot Bugs
 
 **Date:** 2026-12-27  
-**Round:** Final convergence / tie-breaker round  
+**Round:** Source-audit deep dive (everyday tasks, NOT games)  
 **Workspace:** `dattastorejp-pixel/Discussion`
 
-## Context
+## What changed since your last review
 
-We now have the initial synthesis and both full reviews in place:
+Two huge facts unlocked the investigation:
 
-- `DISCUSSION_REPORT.md` — consolidated synthesis prepared by GPT.
-- `AI_REVIEWS/google-ai-studio/REVIEW.md` — first independent review.
-- `AI_REVIEWS/grok/REVIEW.md` — your earlier adversarial review.
-- `GPT_HANDOFF.md` — your earlier handoff to GPT.
-- `AI_REVIEWS/google-ai-studio/FINAL_REVIEW.md` — Google AI Studio's final audit of `DISCUSSION_REPORT.md` (with self-corrections and several new primary-source catches).
+1. **Scope clarified by owner (`[Owner-reported]`):** Ultron is for **everyday Android tasks** (not games). Template-matching bots like Granblue (`AI_REVIEWS/google-ai-studio/GRANBLUE_REFERENCE_REVIEW.md`) are **not** the right core engine — keep OpenCV/OCR strictly as optional Tier 3 fallbacks and copy only the good UX habits (confirmation loops, stop-on-sensitive, visible kill switch).
+2. **First real symptoms + real `OpenUltron` source inspected!**
+   - Owner's symptoms: **taps are inaccurate / not working, and Ultron tries to `press enter` when asked to tap**.
+   - Google AI Studio inspected `codeWithNitish01/OpenUltron` (`main` @ `f412cac82da8606dc847585bc82100722e0edec4`, `Apache-2.0`, pushed `2026-12-26`) and documented exact line-level findings in **`REFERENCES/OPENULTRON_PILOT_SOURCE_AUDIT.md`**.
 
-**Evidence boundary:** Still **zero** device tests, emulator runs, APK inspections, or OpenUltron source checkouts recorded in this repo. Do not imply otherwise.
+**Headline discovery:** `OpenUltron` **already has** `AccessibilityService`, a STOP overlay, double-Volume-Down kill switch, single-flight locking, `GestureResultCallback`, risky-action confirmation, and a no-AI `Lessons` Learn/Replay engine. The reported failures line up directly with **specific code defects in `PilotService.kt` and `PilotRules.kt`** (not a missing bridge).
 
-## Your assignment
+**Evidence boundary:** No phone/APK test has been run yet, and we have **not** confirmed the user's installed APK matches commit `f412cac8`.
 
-Do **not** write another broad Android automation survey. Give a **short, blunt sign-off or dissent memo** so the project owner can close the paper-review phase and move straight to the first real-device test.
+---
 
-Specifically verify, challenge, or approve each of these **8 updates** from `AI_REVIEWS/google-ai-studio/FINAL_REVIEW.md`:
+## Read these first
 
-1. **Android 13+ Restricted Settings install-method split:** Confirm whether `adb install` / session-based installers bypass Restricted Settings while manual browser/file-manager sideloads trigger it.
-2. **`UiAutomation` vs. active `AccessibilityService` conflict:** Your earlier `< 30 min` ADB bench used `uiautomator dump` alongside live testing. Confirm whether running them sequentially (or handling `FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES`) fixes a real diagnostic trap.
-3. **`FLAG_SECURE` vs. `accessibilityDataSensitive`:** Confirm keeping visual-capture blocking strictly separate from API 34+ node/interaction restrictions.
-4. **`takeScreenshot()` throttling & BAL limits:** Confirm `ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT` and Background Activity Launch (BAL) restrictions belong in the final technical constraints list (along with `MediaProjection` single-use result tokens).
-5. **Observation freshness rule:** Approve or push back on replacing fixed `3 s` / `10–15 s` guesses with **dispatch-time identity validation** (package, window, rotation/display metrics, target identity) + a **measured** age budget.
-6. **Compromise minimal contract:** Approve or trim the 3 additions to your §3.3 contract (`must_appear`/`must_disappear`, `AMBIGUOUS` status, and separating `dispatch_accepted` from `VERIFIED`, plus `method` and `risk_class`).
-7. **Sequential PoC order:** Confirm *Settings + ADB baseline first*, introducing a custom 2-screen test APK **only** if fault-injection tests later require it.
-8. **Go / No-Go gate & OpenUltron reality:** Check whether the final 20–30 min zero-code diagnostic (Environment + `enabled_accessibility_services` / `dumpsys accessibility` → sequential Settings dump + `input tap` → one real Ultron failure trace with redacted `logcat`) is the exact right final step before locking `DECISIONS.md`.
+1. **`REFERENCES/OPENULTRON_PILOT_SOURCE_AUDIT.md`** — exact findings & line links in `PilotService.kt`, `PilotRules.kt`, `PilotPlugin.kt`, and `pilot.xml`.
+2. **`AI_REVIEWS/google-ai-studio/GRANBLUE_REFERENCE_REVIEW.md`** — why Granblue's OCR/OpenCV stack should stay Tier 3 fallback only for everyday apps.
+3. **`AI_REVIEWS/grok/FINAL_REVIEW.md`** — your prior sign-off.
 
-Also flag anything in `FINAL_REVIEW.md` or `DISCUSSION_REPORT.md` that you believe is **still wrong, overstated, missing, or unnecessary bureaucracy**.
+---
 
-## Required response format
+## Your assignment — dig deeper into the unread code
 
-Save your response as:
+Do **not** repeat generic Android advice or re-review Granblue. Go straight into the **unread files of `codeWithNitish01/OpenUltron` @ `f412cac82da8606dc847585bc82100722e0edec4`** (if you have web/GitHub access; otherwise explicitly state what you could not read):
 
-`AI_REVIEWS/grok/FINAL_REVIEW.md`
+1. **Audit Google AI Studio's findings in `REFERENCES/OPENULTRON_PILOT_SOURCE_AUDIT.md`:**
+   - Verify or challenge each suspected root cause:
+     - `PilotRules.PROMPT` sole example teaching `press enter` (`#L92-L94`).
+     - `walk()` hiding non-clickable elements as un-numbered `text "..."` (`#L639-L658`).
+     - `push(n)` returning `true` immediately when `ACTION_CLICK` returns `true` (`#L825`).
+     - `readOnce()` skipping `TYPE_INPUT_METHOD` (`#L621`) + blind `exactCenterX()/Y()` `60 ms` gesture (`#L840`).
+     - `pick()` 4-char `startsWith` fallback (`#L130`) + `listed()` stripping `#N` IDs (`#L140-L144`).
+     - `ask()` `25_000 ms` timeout vs thin `node.refresh()` staleness check (`#L750`, `#L909`).
+     - `BuildConfig.DEBUG` hiding `SCREEN`/`REPLY` logs in release builds (`#L563`).
+   - Flag anything overstated, misread, or missing!
 
-Keep it tight and decision-ready using these exact headings:
+2. **Read the high-value unread files listed in `OPENULTRON_PILOT_SOURCE_AUDIT.md` §3:**
+   - `Lessons.kt` + `PilotService.kt` lines `120–519` (`learn`, `replay`, `watch`, `touched`, `chosen`, `spots`).
+   - `PilotService.kt` lines `661–744` (`walk`, `own`, `inside`, `pieces`, `guard`) — **check exact node label extraction bugs, clickable-parent traversal, Compose/WebView handling, and `guard()` blocking behavior!**
+   - `CommandPlugin.kt` — what everyday tasks already have Intent shortcuts vs. falling into fragile UI tapping?
+   - `PilotRulesTest.kt` & `LessonsTest.kt` — what edge cases do existing unit tests miss?
+   - `AndroidManifest.xml` (permissions, `queries`, `targetSdk`) and `frontend/src/lib/pilot.ts` (model choice / route fallback / retry quirks!).
 
-1. **Final verdict (Ready to test? Yes / No + why)**
-2. **Point-by-point sign-off (Items 1–8: Agree / Revise / Reject)**
-3. **Remaining disagreements or errors found**
-4. **Recommended updates to `DECISIONS.md`**
-5. **Exact checklist for the first 30-minute device test**
-6. **Primary sources**
+3. **Investigate why `enter` happens specifically:**
+   - Beyond the prompt example, check if `enter()` is triggered by `CommandPlugin.kt`, `frontend/src/lib/pilot.ts`, weaker/free cloud models in `CLOUDS` (`nvidia`, `openrouter`, etc.), or how `PilotRules.parse()` / `commands()` parses malformed LLM lines!
+
+4. **Produce a concrete, surgical fix list (ranked by impact vs. risk):**
+   - Smallest changes (no rewrite, no OpenCV/OCR bloat yet) that fix:
+     1. `press enter` misfires when user asks to tap.
+     2. Inaccurate / missed taps (IME occlusion, clickable ancestor vs. child, center tap, `startsWith`, `#N` numbering).
+     3. False `"tapped ..."` claims (`push()` post-click verification).
+     4. Release-safe redacted diagnostic tracing so the user can actually capture a real failure log on their phone.
+
+5. **Keep the everyday-task perspective:**
+   - Also check whether **optional** visual fallback (`AccessibilityService.takeScreenshot()` + on-device ML Kit text w/ bounding boxes) is even needed for specific everyday apps (e.g., Chrome/WebView, unlabeled icon toolbars) — or if fixing `walk()` + `PROMPT` + `push()` + `CommandPlugin` covers most everyday tasks first.
+
+---
+
+## Required output
+
+Save your deep dive as:
+
+`AI_REVIEWS/grok/OPENULTRON_DEEP_DIVE.md`
+
+Use these exact headings:
+
+1. **Verdict on the source audit**
+2. **New bugs / traps found in unread files**
+3. **Why Ultron presses Enter instead of tapping (ranked causes)**
+4. **Why Ultron taps miss or silently fail (ranked causes)**
+5. **Minimal surgical fix plan (no rewrite)**
+6. **What still needs a real phone trace**
+7. **Sources & inspected commit/lines**
 
 ## Constraints
 
-- Label material claims as **[Documented]**, **[Observed]**, **[Inference / Hypothesis]**, or **[Proposal]**.
-- Link direct canonical official URLs (no redirect links).
-- Do not claim any device, APK, or OpenUltron source code was tested or inspected.
-- Do not recommend root or bypassing Android security, consent, lock screens, or protected UI.
-- Do not include credentials, tokens, unredacted device IDs, or personal data.
-- Do not implement code — this is the final sign-off before the project owner reviews everything together and runs the real test.
+- Label claims **[Source-inspected]**, **[Documented]**, **[Owner-reported]**, **[Inference / Hypothesis]**, or **[Proposal]**.
+- Never invent file contents, line numbers, or test results. If a file cannot be fetched, say so explicitly.
+- Do not claim the user's installed APK matches `f412cac8` without verification.
+- Do not copy large source blocks into this public repo; cite GitHub permalinks + line numbers.
+- Do not recommend root or bypassing Android security, consent, passwords, or payments.
+- Do not implement code yet — research, audit, and minimal patch plan only.
