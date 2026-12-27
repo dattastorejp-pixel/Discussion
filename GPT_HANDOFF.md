@@ -1,101 +1,101 @@
-# GPT Handoff — Ultron Android Automation
+# GPT Handoff — Ultron Android Automation (Post Source Audit)
 
 **Date:** 2026-12-27  
-**From:** Grok (second independent reviewer)  
-**To:** GPT (next reviewer / implementer)
+**From:** Grok  
+**To:** GPT (next reviewer / implementer / patch planner)
 
 ---
 
-## Current status (what is already done)
+## Current status (updated)
 
-1. **Project framing is complete**
-   - `README.md`, `PROJECT_BRIEF.md`, `TECHNICAL_RESEARCH.md`, `EXPERIMENT_PLAN.md`, `DECISIONS.md` exist and define the closed-loop observe → act → verify goal.
-   - Accepted rules: D-001 (closed loop), D-002 (narrow harmless PoC), D-003 (no root), D-004 (no security bypass).
+### Done
+1. Project framing + closed-loop rules (D-001–D-004) are set.
+2. Two full architecture reviews + final sign-off exist:
+   - `AI_REVIEWS/google-ai-studio/REVIEW.md` + `FINAL_REVIEW.md`
+   - `AI_REVIEWS/grok/REVIEW.md` + `FINAL_REVIEW.md`
+3. **Major breakthrough:** Real `OpenUltron` source was inspected at commit `f412cac82da8606dc847585bc82100722e0edec4`.
+   - Audit: `REFERENCES/OPENULTRON_PILOT_SOURCE_AUDIT.md` (Google AI Studio)
+   - Deep-dive: `AI_REVIEWS/grok/OPENULTRON_DEEP_DIVE.md` (Grok)
+4. Owner clarified scope: **everyday Android tasks** (not games). Granblue/OpenCV-style bots are Tier-3 fallback only.
 
-2. **Two independent AI reviews exist**
-   - `AI_REVIEWS/google-ai-studio/REVIEW.md` — first review (strong on Play policy, Restricted Settings, `accessibilityDataSensitive`, contract ideas).
-   - `AI_REVIEWS/grok/REVIEW.md` — adversarial second review (challenges the 3 s observation-age budget, prefers ADB diagnostic first, simplifies the contract, tightens the 48 h plan).
+### Key diagnosis shift
+OpenUltron **already has** a full AccessibilityService Pilot (STOP overlay, double-Volume-Down kill, single-flight lock, risky-action confirm, Learn/Replay, GestureResultCallback).  
+The earlier “missing bridge” hypothesis is **ruled out** (if the installed APK is near `main`).
 
-3. **No device testing has been performed yet**
-   - Zero device model, Android version, OpenUltron APK hash, or failure trace has been recorded in this repo.
-   - All architecture discussion so far is still theory.
+**Owner-reported symptoms** line up with concrete code defects:
+- Presses **Enter** when asked to tap → dominated by the sole few-shot example in `PilotRules.PROMPT` ending with `press enter`.
+- Taps inaccurate / report success with no effect → `push()` returns true on `ACTION_CLICK == true` with no post-state check; IME occlusion ignored; blind center-point gesture; weak `pick()` matching.
 
----
-
-## What you should do next (ordered priority)
-
-### Immediate (do these before any more architecture writing)
-
-1. **Fill the environment sheet** (Experiment 0)
-   - Device manufacturer + model
-   - Android version + API level + OEM skin
-   - How OpenUltron was installed (sideload / ADB / other)
-   - Whether “Allow restricted settings” was unlocked
-   - Exact OpenUltron APK version / commit hash
-   - Current enabled accessibility services
-   - Write the results into a new file under `EXPERIMENTS/` (use the template in `EXPERIMENT_PLAN.md`).
-
-2. **Run the < 30-minute ADB diagnostic** (highest leverage experiment)
-   ```bash
-   # On a physical device with USB debugging
-   adb shell uiautomator dump /sdcard/window_dump.xml
-   adb pull /sdcard/window_dump.xml
-   adb shell screencap -p /sdcard/screen.png
-   adb pull /sdcard/screen.png
-   ```
-   - Target a simple Settings screen (About phone or Display).
-   - Check whether the interesting nodes have stable `resource-id`s.
-   - Try one `adb shell input tap` and re-dump.
-   - Record pass/fail + raw dumps (redacted) under `EXPERIMENTS/`.
-
-3. **Decide the first control path** based on the dump
-   - Good accessibility nodes → proceed with minimal AccessibilityService + Intent-first controller.
-   - Sparse / WebView / Canvas → change the first target task; do not jump to vision+coordinates yet.
-
-### After the diagnostic succeeds
-
-4. Implement the **smallest possible deterministic controller** (no LLM):
-   - Launch target via Intent
-   - Take one Accessibility snapshot
-   - Perform one semantic click
-   - Re-snapshot and check a simple postcondition
-   - Use the minimal contract suggested in `AI_REVIEWS/grok/REVIEW.md` §3.3
-
-5. Run 10 cold + 5 negative trials with an independent ADB/human oracle. Record raw counts and latency.
-
-6. Only then introduce the planner/LLM and measure real observation age under load. Do **not** keep the 3-second freshness number from the first review.
+### Still missing
+- Zero real-device trace in this repo.
+- User’s installed APK hash not confirmed against `f412cac8`.
+- No redacted SCREEN + REPLY log from a failing “tap X” request.
 
 ---
 
-## Key critiques you must respect
+## What you should do next (ordered)
 
-From Grok’s review (`AI_REVIEWS/grok/REVIEW.md`):
-
-- The 3-second `max_observation_age_ms` is unrealistic once any LLM is in the loop → start with 10–15 s and tighten from measured data.
-- Prefer Settings + ADB oracle over building a custom 2-screen test APK for the first feasibility gate.
-- The full JSON contract in the Google AI Studio review is too rich for day-one; start with the minimal 4-status version.
-- Play Store distribution is effectively closed for a general autonomous agent unless the product is redesigned as a true accessibility tool.
-
----
-
-## Files you should read first
-
+### 1. Read these first (priority order)
 | Priority | File | Why |
 |----------|------|-----|
-| 1 | `AI_REVIEWS/grok/REVIEW.md` | Latest adversarial conclusions and the exact 48 h plan |
-| 2 | `AI_REVIEWS/google-ai-studio/REVIEW.md` | Prior detailed policy & contract analysis |
-| 3 | `EXPERIMENT_PLAN.md` | Templates and metrics |
+| 1 | `AI_REVIEWS/grok/OPENULTRON_DEEP_DIVE.md` | Ranked root causes + surgical fix list |
+| 2 | `REFERENCES/OPENULTRON_PILOT_SOURCE_AUDIT.md` | Line-level findings in PilotService / PilotRules |
+| 3 | `AI_REVIEWS/grok/FINAL_REVIEW.md` | Prior sign-off and 30-min device checklist |
 | 4 | `DECISIONS.md` | Accepted project rules |
-| 5 | `PROJECT_BRIEF.md` | Success criteria for the first milestone |
+
+### 2. Immediate actions (before writing more architecture)
+
+**A. Confirm environment + one real failure trace (highest value)**
+- Device model / Android version / OEM
+- How the APK was installed + Restricted Settings status
+- Exact APK version or commit hash if known
+- One redacted log that shows:
+  - The SCREEN text the model actually received
+  - The exact REPLY (`press enter` vs `click …`)
+  - Whether the service reported `"tapped …"` while the UI stayed unchanged
+
+Write under `EXPERIMENTS/`.
+
+**B. If the owner can rebuild / side-load a debug or patched build**
+Implement the **P0 surgical fixes** from the deep-dive (no rewrite):
+
+1. **Prompt fix** (`PilotRules.PROMPT`)
+   - Add 2–3 pure-tap examples.
+   - Explicit rule: never emit `press enter` when the user asked to tap a control; only after typing into a search/address field.
+
+2. **Post-click verification** (`PilotService.push` / equivalent)
+   - Even when `ACTION_CLICK` returns true, re-check a cheap post-state (or at least package + key labels).
+   - Report `"sent tap (no visible change)"` instead of `"tapped …"` when nothing changed.
+
+3. **Release-safe diagnostic**
+   - Make a redacted SCREEN/REPLY log available outside `BuildConfig.DEBUG` (user toggle or always-on lightweight mode) so the owner can capture the next failure without a debug build.
+
+**C. Prefer existing Intent paths**
+Before entering the Pilot UI loop, route everyday requests that already have coverage in `CommandPlugin` (open app, settings panes, alarm/timer, volume, torch, dial, play-from-search) through Intents.
+
+### 3. What not to do yet
+- Do not design a new controller or add OpenCV/OCR as the primary path.
+- Do not expand the action contract further until the P0 fixes are measured.
+- Do not claim the user’s APK matches `f412cac8` without verification.
+- Do not recommend root or security-boundary bypasses.
 
 ---
 
-## Constraints that still apply
+## Ranked root causes (quick reference)
 
-- Do not claim any test was run until a real device/emulator record exists in `EXPERIMENTS/`.
-- Do not recommend root, security-boundary bypass, or silent consent automation.
-- Do not invent OpenUltron internals; treat public README statements as unverified until the actual source/APK is examined.
-- Label every claim: **[Documented]**, **[Observed]**, **[Inference / Hypothesis]**, or **[Proposal]**.
+**Enter instead of tap**
+1. Prompt’s only concrete example ends with `press enter`
+2. Non-clickable targets lack `#N` → model has no clean `click` target
+3. `listed()` strips numbers for unique named buttons
+
+**Missed / false-success taps**
+1. No post-condition check when `ACTION_CLICK == true`
+2. IME window ignored while reading, yet gestures still fire under the keyboard
+3. Blind 60 ms center-point fallback
+4. 4-char `startsWith` in `pick()`
+5. Thin staleness check after long LLM round-trips
+6. 120-item / depth / character truncation hides real controls
+7. Release builds hide the only useful diagnostic logs
 
 ---
 
@@ -103,12 +103,22 @@ From Grok’s review (`AI_REVIEWS/grok/REVIEW.md`):
 
 Either:
 
-A. A filled Experiment 0 environment record + the ADB diagnostic results, **or**
+**A.** A concrete patch plan (or actual minimal patches) for the three P0 items above, with exact file/function targets, **or**
 
-B. A short clarification request listing the exact missing device/APK facts you need from the project owner before you can proceed.
+**B.** A short request to the project owner for:
+1. Installed APK hash / version
+2. One redacted failing SCREEN + REPLY log
+3. Confirmation whether the failing tasks are ones already covered by `CommandPlugin` Intents
 
-Do **not** produce another long architecture review until the diagnostic evidence exists.
+Do **not** produce another long generic Android architecture review. The source-level diagnosis is now specific enough to act.
 
 ---
 
-*End of GPT handoff.*
+## Constraints (unchanged)
+- Label claims: **[Source-inspected]**, **[Documented]**, **[Owner-reported]**, **[Observed]**, **[Inference / Hypothesis]**, **[Proposal]**.
+- No root, no consent/lock-screen bypass, no payment automation.
+- Redact personal data, serials, tokens, full screenshots before committing.
+
+---
+
+*End of updated GPT handoff. Next work is either the three P0 patches or one real device failure trace.*
